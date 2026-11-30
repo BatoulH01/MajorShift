@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MajorShift | College majors and AI exposure</title>
+<link rel="stylesheet" href="style.css">
+<header>
+  <div class="wrap">
+    <nav class="topbar" aria-label="Dashboard"><a class="brand" href="./"><span aria-hidden="true">M</span> MajorShift</a><a href="https://rfordatascience.github.io/tidytuesday/data/2026/2026-10-20/readme.html">Data methodology ↗</a></nav>
+    <div class="hero">
+      <div><h1>College majors and AI exposure</h1><p>Explore U.S. graduate earnings, compare majors, and see which occupations shape their AI exposure.</p></div>
+      <dl class="dataset"><div><dt>College majors</dt><dd id="major-count">–</dd></div><div><dt>Occupations</dt><dd id="occupation-count">–</dd></div></dl>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="filters">
+    <label>Academic field<select id="field"><option value="">All fields</option></select></label>
+    <label>Find a major<select id="major"><option value="">Select a major</option></select></label>
+    <label>Map axes<select id="mode"><option value="pca">PCA projection</option><option value="mds">MDS projection</option><option value="salary">Earnings and exposure</option></select></label>
+    <label>Minimum institutions<select id="coverage"><option value="1">Any coverage</option><option value="3">3 or more</option><option value="10">10 or more</option></select></label>
+    <button id="reset" type="button">Clear selection</button>
+  </div>
+  <p id="status" role="status">Loading dataset…</p>
+  <div class="grid">
+    <section class="panel"><h2>Major map</h2><p id="map-detail"></p><svg id="map" viewBox="0 0 640 345" aria-label="Interactive map of college majors"></svg>
+      <ul class="legend" aria-label="Chart legend"><li class="selected">Selected major</li><li class="alternatives">Comparable majors</li><li class="shared">Shared occupation</li><li class="other">Other majors</li></ul>
+    </section>
+    <section class="panel"><h2>Compare major profiles</h2><p>Select a line or a listed alternative to explore that major.</p><svg id="parallel" viewBox="0 0 640 345" aria-label="Parallel coordinates of earnings, exposure, occupation count, and coverage"></svg></section>
+    <section class="panel"><h2>Occupation exposure</h2><p id="occupation-detail">Select a major to see its linked occupations.</p>
+      <label class="threshold">Exposure threshold <output id="threshold-value">0.00</output><input id="threshold" type="range" step="0.05" value="0" aria-label="Occupation exposure threshold"></label>
+      <div id="occupations"></div>
+    </section>
+    <section class="panel"><h2>Comparable majors</h2><p id="recommendation-detail">Select a major to compare alternatives based on earnings and occupation count.</p><div id="recommendations"></div></section>
+  </div>
+  <p class="note">AI exposure measures overlap with AI capabilities. The occupation crosswalk describes possible links. Earnings estimates vary in institutional and graduate coverage. <a href="https://rfordatascience.github.io/tidytuesday/data/2026/2026-10-20/readme.html">Data and definitions</a></p>
+</main>
+<script type="module" src="app.mjs"></script>
+</html>
