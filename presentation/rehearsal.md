@@ -1,14 +1,14 @@
-# Exam rehearsal
+# Exam rehearsal — live demo script (about 8 minutes of the 20)
 
-Target 16 minutes for the talk and live demo. For two presenters, the first presenter can cover slides 1–5 in six minutes, and the second can cover slides 6–8 and the live demo in ten minutes. Confirm the split with the team.
+Start the server (`python -m http.server 8000 --bind 127.0.0.1 --directory src/web`), open the page at a readable zoom, press **Reset all**.
 
-1. Open MajorShift locally before presenting. Share the browser at a readable zoom and verify the dataset count.
-2. Introduce the advisor’s task and explain the difference between source earnings, exposure scores and crosswalk links.
-3. Show how a point selection maps to the parallel profile and runs the nearest-neighbor query. Switch to MDS and back to PCA. Explain why PCA is the default.
-4. Select Computer Science. Show its two occupations, select one to demonstrate the highlight, then set the threshold to 1.20.
-5. Read the closest unrestricted alternative and its coverage. Set the minimum to three institutions and show the revised shortlist.
-6. End with the limitations and leave time for questions.
+1. **Overview (map + arrows).** "Right = more AI exposure, up = higher pay. The two arrows are almost perpendicular: earnings and exposure are independent (ρ = −0.02)." Point at Language vs Image arrows on opposite sides of the pay axis.
+2. **Select Accounting** (Find a major). Status, orange point, profile line. Field context line: #16 of 19 in Business.
+3. **Occupation view.** 13 occupations, all above 1.00. Drag the threshold line to 1.40 and back: the PCP axis "Above threshold" and the alternatives' bars update (analytics on interaction #2).
+4. **Alternatives** with Min. institutions = 10+. Show Allied Health: higher pay, Δ −1.39, 0/14 above, 200 institutions. Point at the dashed links on the map: neighbours in pay/breadth are scattered along the exposure axis.
+5. **Click Allied Health** → becomes the anchor. Click *Diagnostic Medical Sonographers*: only this major is aqua.
+6. **Coverage.** Select Computer Science, set Min. institutions to Any → first match has 1 institution (⚠, hollow point); set 3+ → list changes.
+7. **Brushing.** Clear selection; brush 1-yr pay ≥ ~$50k and exposure < 0 on the PCP → 13 majors, median coverage 7 vs 22.
+8. **DR interactions.** Features menu: untick the three occupation-range features → the map recomputes; switch to MDS and move the weight slider; focus field *Health Professions* → labelled outliers.
 
-Each presenter should be ready to explain which values are standardized, how missing four-year earnings affect both projection and recommendations, why the distance excludes exposure, and how shared state keeps the views coordinated.
-
-Before submission, add the author names and expected exam session, record one participant walkthrough if available, export and redact significant AI transcripts, and check the submission in the course repository.
+Questions to be ready for (each member, without AI): how data flows from CSV to the views (`prepareData` → `state` → `render`); how a click in one view updates the others (shared `state`, `selectMajor`, `render`); where PCA/MDS and the analytics run (`analysis.mjs`) and what triggers them; why exposure is excluded from the matching distance; how missing 4-year earnings are handled; why PCA is the default over MDS and t-SNE.

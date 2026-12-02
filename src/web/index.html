@@ -1,39 +1,139 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MajorShift | College majors and AI exposure</title>
+<title>MajorShift | College majors, earnings and AI exposure</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%224%22 fill=%22%23f47230%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
+</head>
+<body>
 <header>
-  <div class="wrap">
-    <nav class="topbar" aria-label="Dashboard"><a class="brand" href="./"><span aria-hidden="true">M</span> MajorShift</a><a href="https://rfordatascience.github.io/tidytuesday/data/2026/2026-10-20/readme.html">Data methodology ↗</a></nav>
-    <div class="hero">
-      <div><h1>College majors and AI exposure</h1><p>Explore U.S. graduate earnings, compare majors, and see which occupations shape their AI exposure.</p></div>
-      <dl class="dataset"><div><dt>College majors</dt><dd id="major-count">–</dd></div><div><dt>Occupations</dt><dd id="occupation-count">–</dd></div></dl>
-    </div>
+  <div class="wrap topbar">
+    <div class="brand"><span aria-hidden="true">M</span><div><strong>MajorShift</strong><small>U.S. bachelor’s majors · graduate earnings · AI occupational exposure</small></div></div>
+    <dl class="dataset">
+      <div><dt>Majors</dt><dd id="major-count">–</dd></div>
+      <div><dt>Occupations</dt><dd id="occupation-count">–</dd></div>
+      <div><dt>Links</dt><dd id="link-count">–</dd></div>
+    </dl>
   </div>
 </header>
+
 <main class="wrap">
-  <div class="filters">
-    <label>Academic field<select id="field"><option value="">All fields</option></select></label>
-    <label>Find a major<select id="major"><option value="">Select a major</option></select></label>
-    <label>Map axes<select id="mode"><option value="pca">PCA projection</option><option value="mds">MDS projection</option><option value="salary">Earnings and exposure</option></select></label>
-    <label>Minimum institutions<select id="coverage"><option value="1">Any coverage</option><option value="3">3 or more</option><option value="10">10 or more</option></select></label>
-    <button id="reset" type="button">Clear selection</button>
+  <div class="filters" role="toolbar" aria-label="Global controls">
+    <label>Find a major<select id="major"><option value="">Select a major…</option></select></label>
+    <label>Focus field<select id="field"><option value="">No field focus</option></select></label>
+    <button id="clear-brush" type="button" disabled>Clear brushes</button>
+    <button id="reset" type="button">Reset all</button>
+    <p id="status" role="status">Loading dataset…</p>
   </div>
-  <p id="status" role="status">Loading dataset…</p>
+
   <div class="grid">
-    <section class="panel"><h2>Major map</h2><p id="map-detail"></p><svg id="map" viewBox="0 0 640 345" aria-label="Interactive map of college majors"></svg>
-      <ul class="legend" aria-label="Chart legend"><li class="selected">Selected major</li><li class="alternatives">Comparable majors</li><li class="shared">Shared occupation</li><li class="other">Other majors</li></ul>
+    <!-- View 1: projection -->
+    <section class="panel" id="panel-map">
+      <div class="panel-head">
+        <h2><span class="num">1</span>Major map</h2>
+        <div class="controls">
+          <label class="inline">Layout
+            <select id="mode">
+              <option value="pca">PCA projection</option>
+              <option value="mds">MDS projection</option>
+              <option value="salary">Earnings vs exposure</option>
+            </select>
+          </label>
+          <label class="check"><input id="loadings" type="checkbox" checked> Feature directions</label>
+          <details class="features">
+            <summary>Features</summary>
+            <div class="popover">
+              <p class="pop-title">Features used by PCA, MDS and field outliers</p>
+              <div id="feature-list"></div>
+              <label id="weight-label" class="weight">Shared-occupation weight (MDS) <output id="weight-value">0.30</output>
+                <input id="weight" type="range" min="0" max="1" step="0.05" value="0.3"></label>
+            </div>
+          </details>
+        </div>
+      </div>
+      <p class="hint" id="map-detail"></p>
+      <div class="chart-box"><svg id="map" viewBox="0 0 640 380" role="img" aria-label="Projection of majors. Click a point to select it, drag on the background to brush a group."></svg></div>
+      <ul class="legend" aria-label="Map legend">
+        <li><i class="dot selected"></i>Selected major</li>
+        <li><i class="dot alt"></i>Alternatives</li>
+        <li><i class="dot shared"></i>Linked to chosen occupation</li>
+        <li><i class="dot other"></i>Other majors</li>
+        <li><i class="dot brushed"></i>In brushed group</li>
+        <li><i class="dot hollow"></i>Fewer than 3 institutions</li>
+        <li><i class="ring"></i>Focus field</li>
+      </ul>
+      <p class="insight" id="map-insight"></p>
     </section>
-    <section class="panel"><h2>Compare major profiles</h2><p>Select a line or a listed alternative to explore that major.</p><svg id="parallel" viewBox="0 0 640 345" aria-label="Parallel coordinates of earnings, exposure, occupation count, and coverage"></svg></section>
-    <section class="panel"><h2>Occupation exposure</h2><p id="occupation-detail">Select a major to see its linked occupations.</p>
-      <label class="threshold">Exposure threshold <output id="threshold-value">0.00</output><input id="threshold" type="range" step="0.05" value="0" aria-label="Occupation exposure threshold"></label>
-      <div id="occupations"></div>
+
+    <!-- View 2: parallel coordinates -->
+    <section class="panel" id="panel-parallel">
+      <div class="panel-head">
+        <h2><span class="num">2</span>Major profiles</h2>
+        <p class="hint inline-hint">Drag along an axis to filter · click a line to select</p>
+      </div>
+      <div class="chart-box"><svg id="parallel" viewBox="0 0 640 380" role="img" aria-label="Parallel coordinates of earnings, exposure, occupations and coverage"></svg></div>
+      <ul class="legend" aria-label="Profiles legend">
+        <li><i class="line selected"></i>Selected major</li>
+        <li><i class="line alt"></i>Alternatives</li>
+        <li><i class="line shared"></i>Linked to chosen occupation</li>
+        <li><i class="line other"></i>Other majors</li>
+        <li><i class="line brushed"></i>In brushed group</li>
+        <li><i class="brushbox"></i>Axis filter</li>
+        <li>Gap = missing 4-year earnings</li>
+      </ul>
+      <p class="insight" id="brush-insight"></p>
     </section>
-    <section class="panel"><h2>Comparable majors</h2><p id="recommendation-detail">Select a major to compare alternatives based on earnings and occupation count.</p><div id="recommendations"></div></section>
+
+    <!-- View 3: occupation exposure -->
+    <section class="panel" id="panel-occupations">
+      <div class="panel-head">
+        <h2><span class="num">3</span>Occupation exposure</h2>
+        <label class="inline threshold">Threshold <output id="threshold-value">1.00</output>
+          <input id="threshold" type="range" step="0.05" value="1" aria-label="Occupation exposure threshold"></label>
+      </div>
+      <p class="hint" id="occupation-detail">Select a major to see its linked occupations.</p>
+      <div class="chart-box"><svg id="occupations" viewBox="0 0 640 300" role="img" aria-label="Exposure of occupations linked to the selected major"></svg></div>
+      <ul class="legend" aria-label="Occupation legend">
+        <li><i class="dot ink"></i>Above threshold</li>
+        <li><i class="dot inkhollow"></i>At or below threshold</li>
+        <li><i class="dot shared"></i>Chosen occupation</li>
+        <li><i class="bar"></i>All 463 occupations (distribution)</li>
+        <li><i class="tline"></i>Threshold (drag)</li>
+      </ul>
+    </section>
+
+    <!-- View 4: alternatives -->
+    <section class="panel" id="panel-alternatives">
+      <div class="panel-head">
+        <h2><span class="num">4</span>Comparable majors</h2>
+        <div class="controls">
+          <fieldset class="seg" aria-label="Exposure direction">
+            <label><input type="radio" name="direction" value="any" checked> Any exposure</label>
+            <label><input type="radio" name="direction" value="lower"> Lower</label>
+            <label><input type="radio" name="direction" value="higher"> Higher</label>
+          </fieldset>
+          <label class="inline">Min. institutions
+            <select id="coverage"><option value="1">Any</option><option value="3" selected>3+</option><option value="10">10+</option><option value="30">30+</option></select>
+          </label>
+        </div>
+      </div>
+      <div class="match"><span>Match on:</span><span id="match-list"></span></div>
+      <p class="hint" id="recommendation-detail">Select a major to find alternatives with similar earnings and occupational breadth.</p>
+      <div class="chart-box"><svg id="alternatives" viewBox="0 0 640 300" role="img" aria-label="Comparable majors with earnings, exposure difference, share above threshold and coverage"></svg></div>
+      <ul class="legend" aria-label="Alternatives legend">
+        <li><i class="tick"></i>Selected major’s value</li>
+        <li><i class="dot alt"></i>Alternative’s value</li>
+        <li><i class="bar dark"></i>Exposure difference (left = lower)</li>
+        <li><i class="bar"></i>Share of occupations above threshold</li>
+      </ul>
+    </section>
   </div>
-  <p class="note">AI exposure measures overlap with AI capabilities. The occupation crosswalk describes possible links. Earnings estimates vary in institutional and graduate coverage. <a href="https://rfordatascience.github.io/tidytuesday/data/2026/2026-10-20/readme.html">Data and definitions</a></p>
+
+  <p class="note">AI exposure measures how much an occupation’s tasks overlap with AI capabilities (standardized index; higher = more overlap). It does not predict job loss. The crosswalk lists possible occupations for a major, not how many graduates enter them. Earnings are medians from the College Scorecard and depend on how many institutions report. Data: <a href="https://rfordatascience.github.io/tidytuesday/data/2026/2026-10-20/readme.html">TidyTuesday, 20 Oct 2026</a>.</p>
 </main>
+<div id="tooltip" role="tooltip" hidden></div>
 <script type="module" src="app.mjs"></script>
+</body>
 </html>

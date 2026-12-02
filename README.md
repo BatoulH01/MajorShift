@@ -1,23 +1,43 @@
 # MajorShift
 
-Explore U.S. college majors, graduate earnings, and AI occupational exposure. The local prototype uses the two CSVs from [TidyTuesday, October 20, 2026](https://rfordatascience.github.io/tidytuesday/data/2026/2026-10-20/readme.html).
+Visual analytics for U.S. bachelor’s majors, graduate earnings and AI occupational exposure. MajorShift helps a **career advisor** and a **student** find majors with comparable earnings and occupational breadth, see which occupations drive a major’s AI exposure, and check how reliable each number is.
+
+![MajorShift](docs/img/fig1-overview.png)
+
+**Group:** _add names, matricola and GitHub usernames_ · **Expected exam session:** _to be confirmed_
 
 ## Run locally
 
-From the project folder, run the following with Python 3, then open http://127.0.0.1:8000/ in a browser.
+No build step and no dependencies. From the project folder:
 
-```powershell
+```bash
 python -m http.server 8000 --bind 127.0.0.1 --directory src/web
 ```
 
-Select a point on the major map or a line in the parallel-coordinates view. The occupation view and alternatives update together. Selecting an occupation highlights majors linked to it in both charts. Changing the exposure threshold updates the shares in the comparison and alternatives. Use the Map axes control to compare PCA with the earnings–exposure scatterplot.
+Open <http://127.0.0.1:8000/>. To reproduce the checks, numbers and timings used in the documents:
 
-## Prototype decisions
+```bash
+node scripts/evaluate.mjs
+```
 
-- PCA standardizes nine numeric features and mean-imputes missing values before projection. Eight majors lack four-year earnings. Their comparison lines show gaps at that axis.
-- Nearest-neighbor distance uses standardized one- and four-year earnings and occupation count. For an anchor without four-year earnings, it uses one-year earnings and count. Candidates must have every earnings value used for that anchor. Exposure differences are shown alongside the ranking.
-- An occupation counts above the threshold when its score is strictly greater than the threshold. The denominator is the number of scored linked occupations.
-- PCA is the default. MDS and the earnings–exposure scatterplot are available in the map selector. Run `node scripts/evaluate.mjs` to reproduce projection, timing, and data checks.
-- Use the minimum-institutions filter to restrict alternatives. The active major remains available as the anchor.
+## The four coordinated views
 
-Expected exam session is to be confirmed in the course repository.
+1. **Major map** — PCA (default), classical MDS or the earnings × exposure baseline. Arrows show what each PCA direction means. Click to select a major, drag on empty space to brush a group, choose which features enter the projection, tune the MDS shared-occupation weight.
+2. **Major profiles** — parallel coordinates of pay, exposure, breadth, coverage and the share of occupations above the threshold. Drag along any axis to filter.
+3. **Occupation exposure** — the selected major’s occupations against the distribution of all 463 occupations. Drag the orange threshold line; click an occupation to highlight every major linked to it.
+4. **Comparable majors** — nearest neighbours in earnings and breadth, with exposure difference, share above threshold and coverage. Choose any / lower / higher exposure and a minimum number of institutions.
+
+All selections and brushes propagate in both directions. Hollow points = fewer than 3 reporting institutions.
+
+## Repository
+
+| Path | Content |
+|---|---|
+| `src/web/` | the system (`index.html`, `style.css`, `app.mjs` = views and interaction, `analysis.mjs` = data preparation, DR and analytics, `data/` = TidyTuesday CSVs) |
+| `scripts/evaluate.mjs` | data checks, neighbourhood-preservation benchmark, timings |
+| `docs/00-proposal.md` … `04-algorithms.md` | Munzner nested-model documents |
+| `docs/img/` | screenshots used in docs and report |
+| `report/` | report (LaTeX source and PDF) |
+| `presentation/` | demo script (`rehearsal.md`); slides to be added |
+
+Data: [TidyTuesday, 20 October 2026](https://rfordatascience.github.io/tidytuesday/data/2026/2026-10-20/readme.html). Exposure measures overlap with AI capabilities, not job loss; the crosswalk lists possible occupations, not graduate destinations.
