@@ -80,7 +80,11 @@ export const FEATURES = [
   { key: 'high', label: 'Highest occupation exposure', short: 'Max occ.' },
   { key: 'spread', label: 'Occupation exposure range', short: 'Range' }
 ];
-export const DEFAULT_FEATURES = FEATURES.map(feature => feature.key);
+// Default projection features: a balanced set. The 9-feature set over-weights exposure (6 of 9 features are
+// exposure-related and strongly inter-correlated); this set keeps one earnings and one breadth/spread measure
+// each and gives nearly the same map (see docs/04-algorithms.md, feature-set comparison).
+export const DEFAULT_FEATURES = ['salary', 'exposure', 'language', 'image', 'breadth', 'spread'];
+export const ALL_FEATURES = FEATURES.map(feature => feature.key);
 
 // Z-scores each column; missing values are imputed with the column mean (z = 0).
 export function standardize(rows) {
@@ -240,13 +244,15 @@ export function nearestMajors(majors, selected, options = {}) {
   const columns = standardize(comparable.map(major => used.map(key => major[key])));
   const anchor = comparable.indexOf(selected);
   if (anchor < 0) return [];
+  const anchorSet = new Set(selected.occupations.map(item => item.id));
   return comparable.flatMap((major, index) => {
     if (major === selected || major.exposure == null || major.institutions < minInstitutions) return [];
     const difference = major.exposure - selected.exposure;
     if (direction === 'lower' && difference >= 0) return [];
     if (direction === 'higher' && difference <= 0) return [];
     const distance = Math.hypot(...columns.map(column => column[index] - column[anchor])) / Math.sqrt(used.length);
-    return [{ major, distance, difference, features: used }];
+    const shared = major.occupations.filter(item => anchorSet.has(item.id)).length;
+    return [{ major, distance, difference, features: used, shared }];
   }).sort((a, b) => a.distance - b.distance || a.major.name.localeCompare(b.major.name)).slice(0, limit);
 }
 
@@ -281,10 +287,35 @@ export function groupSummary(group, majors) {
     count: rows.length,
     salary: median(rows.map(major => major.salary)),
     exposure: median(rows.map(major => major.exposure)),
-    breadth: median(rows.map(major => major.breadth))
+    breadth: median(rows.map(major => major.breadth)),
+    institutions: median(rows.map(major => major.institutions))
   });
   const fields = new Map();
   for (const major of group) fields.set(major.field, (fields.get(major.field) ?? 0) + 1);
   return { group: describe(group), all: describe(majors),
     fields: [...fields].sort((a, b) => b[1] - a[1]).slice(0, 3) };
+}
+
+// Average ranks (ties share the mean of their positions), as required by Spearman's coefficient.
+export function ranks(values) {
+  const order = values.map((value, index) => ({ value, index })).sort((a, b) => a.value - b.value);
+  const result = new Array(values.length);
+  for (let start = 0; start < order.length;) {
+    let end = start;
+    while (end + 1 < order.length && order[end + 1].value === order[start].value) end++;
+    const rank = (start + end) / 2 + 1;
+    for (let k = start; k <= end; k++) result[order[k].index] = rank;
+    start = end + 1;
+  }
+  return result;
+}
+
+// Tie-aware Spearman rank correlation on pairs where both values are present.
+export function spearman(a, b) {
+  const pairs = a.map((value, i) => [value, b[i]]).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
+  const rx = ranks(pairs.map(pair => pair[0])), ry = ranks(pairs.map(pair => pair[1]));
+  const mx = mean(rx), my = mean(ry);
+  let num = 0, dx = 0, dy = 0;
+  for (let i = 0; i < rx.length; i++) { num += (rx[i] - mx) * (ry[i] - my); dx += (rx[i] - mx) ** 2; dy += (ry[i] - my) ** 2; }
+  return num / Math.sqrt(dx * dy);
 }

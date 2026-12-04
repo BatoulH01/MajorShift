@@ -58,10 +58,10 @@
       <ul class="legend" aria-label="Map legend">
         <li><i class="dot selected"></i>Selected major</li>
         <li><i class="dot alt"></i>Alternatives</li>
-        <li><i class="dot shared"></i>Linked to chosen occupation</li>
         <li><i class="dot other"></i>Other majors</li>
         <li><i class="dot brushed"></i>In brushed group</li>
         <li><i class="dot hollow"></i>Fewer than 3 institutions</li>
+        <li><i class="ring aqua"></i>Linked to chosen occupation</li>
         <li><i class="ring"></i>Focus field</li>
       </ul>
       <p class="insight" id="map-insight"></p>
@@ -77,7 +77,7 @@
       <ul class="legend" aria-label="Profiles legend">
         <li><i class="line selected"></i>Selected major</li>
         <li><i class="line alt"></i>Alternatives</li>
-        <li><i class="line shared"></i>Linked to chosen occupation</li>
+        <li><i class="line halo"></i>Linked to chosen occupation (aqua halo)</li>
         <li><i class="line other"></i>Other majors</li>
         <li><i class="line brushed"></i>In brushed group</li>
         <li><i class="brushbox"></i>Axis filter</li>
@@ -99,8 +99,10 @@
         <li><i class="dot ink"></i>Above threshold</li>
         <li><i class="dot inkhollow"></i>At or below threshold</li>
         <li><i class="dot shared"></i>Chosen occupation</li>
+        <li><i class="dline"></i>Major’s average (its index)</li>
+        <li>vs avg = occupation minus major average</li>
         <li><i class="bar"></i>All 463 occupations (distribution)</li>
-        <li><i class="tline"></i>Threshold (drag)</li>
+        <li><i class="tline"></i>Threshold (drag the handle)</li>
       </ul>
     </section>
 
@@ -126,12 +128,14 @@
         <li><i class="tick"></i>Selected major’s value</li>
         <li><i class="dot alt"></i>Alternative’s value</li>
         <li><i class="bar dark"></i>Exposure difference (left = lower)</li>
-        <li><i class="bar"></i>Share of occupations above threshold</li>
+        <li><i class="bar share"></i>Share of occupations above threshold</li>
+        <li><span class="warn">⚠</span> Fewer than 3 institutions</li>
+        <li><i class="dot shared"></i>Shares the chosen occupation</li>
       </ul>
     </section>
   </div>
 
-  <p class="note">AI exposure measures how much an occupation’s tasks overlap with AI capabilities (standardized index; higher = more overlap). It does not predict job loss. The crosswalk lists possible occupations for a major, not how many graduates enter them. Earnings are medians from the College Scorecard and depend on how many institutions report. Data: <a href="https://rfordatascience.github.io/tidytuesday/data/2026/2026-10-20/readme.html">TidyTuesday, 20 Oct 2026</a>.</p>
+  <p class="note">AI exposure measures how much an occupation’s tasks overlap with AI capabilities (standardized index; higher = more overlap). It does not predict job loss and does not distinguish automation from augmentation (AI assisting rather than replacing the work). The crosswalk lists possible occupations for a major, not how many graduates enter them. Earnings are the unweighted median of institution-level medians from the College Scorecard; “institutions” counts those reporting 1-year earnings. Data: <a href="https://rfordatascience.github.io/tidytuesday/data/2026/2026-10-20/readme.html">TidyTuesday, 20 Oct 2026</a>.</p>
 </main>
 <div id="tooltip" role="tooltip" hidden></div>
 <script type="module" src="app.mjs"></script>

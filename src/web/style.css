@@ -60,6 +60,11 @@ svg .axis { stroke: #c4ced1; }
 .selected { background: var(--selected); } .alt { background: var(--alt); } .shared { background: var(--shared); } .other { background: var(--other); } .brushed { background: #4f5f66; }
 .legend .hollow { border: 2px solid var(--ink-3); background: #fff; }
 .legend .ring { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--ink); }
+.legend .ring.aqua { border: 2.5px solid var(--shared); }
+.legend .line.halo { background: #0b6e5a; box-shadow: 0 0 0 2px var(--shared); }
+.legend .dline { width: 0; height: 13px; border-left: 2px dotted var(--selected); }
+.legend .bar.share { background: #9aa8ad; }
+.legend .warn { color: #b3261e; font-weight: 700; }
 .legend .ink { background: var(--dark); } .legend .inkhollow { border: 2px solid var(--dark); background: #fff; }
 .legend .bar { width: 14px; height: 8px; border-radius: 2px; background: #d7dfe2; } .legend .bar.dark { background: var(--dark); }
 .legend .tline { width: 3px; height: 13px; background: var(--selected); }

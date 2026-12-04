@@ -2,7 +2,7 @@
 // Every interaction updates `state` and calls render(); every view reads the same derived data.
 import {
   parseCsv, prepareData, project, compositeDistances, projectMds, nearestMajors, aboveThreshold,
-  fieldOutliers, groupSummary, median, FEATURES, DEFAULT_FEATURES, MATCH_FEATURES
+  fieldOutliers, groupSummary, median, FEATURES, DEFAULT_FEATURES, ALL_FEATURES, MATCH_FEATURES
 } from './analysis.mjs';
 
 const $ = id => document.getElementById(id);
@@ -12,16 +12,18 @@ const LOW_COVERAGE = 3;
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const kusd = value => `$${Math.round(value / 1000)}k`;
 const fix = (value, digits = 2) => (Number.isFinite(value) ? value.toFixed(digits) : '–');
-const signed = value => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}`;
+const signed = value => (Math.abs(value) < 0.005 ? '0.00' : `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}`);
 const pct = value => (Number.isFinite(value) ? `${Math.round(value * 100)}%` : '–');
 const featureLabel = key => FEATURES.find(feature => feature.key === key)?.label ?? key;
 const featureShort = key => FEATURES.find(feature => feature.key === key)?.short ?? key;
 
-const state = {
+// Every setting the interface can change, with its default. "Reset all" restores exactly this.
+const initialState = () => ({
   major: '', occupation: '', field: '', threshold: 1, mode: 'pca', features: [...DEFAULT_FEATURES], weight: 0.3,
   showLoadings: true, match: ['salary', 'salary4', 'breadth'], direction: 'any', coverage: 3,
   mapBrush: null, axisBrush: {}
-};
+});
+const state = initialState();
 let majors = [], byId = new Map(), occupationIndex = new Map(), allScores = [];
 let neighbors = [], layout = null, layoutKey = '', mdsCache = new Map(), drag = null;
 
@@ -96,8 +98,11 @@ function selected() { return byId.get(state.major); }
 function role(major) {
   if (major.id === state.major) return 'selected';
   if (neighbors.some(item => item.major === major)) return 'alt';
-  if (state.occupation && major.occupations.some(item => item.id === state.occupation)) return 'shared';
   return 'other';
+}
+// Linked to the chosen occupation: a separate channel (aqua ring / halo), so it never hides the role colour.
+function linked(major) {
+  return Boolean(state.occupation) && major.occupations.some(item => item.id === state.occupation);
 }
 function focusSet() {
   const brushes = Object.entries(state.axisBrush);
@@ -202,7 +207,7 @@ function drawMap() {
       const ex = ox + item.x * radius, ey = oy - item.y * radius;
       el(g, 'line', { x1: ox, y1: oy, x2: ex, y2: ey, stroke: '#6b7b81', 'stroke-width': 1.2, 'marker-end': 'url(#arrow)' });
       // Arrows ending close together share one label, so names do not overprint.
-      const near = tips.find(tip => Math.hypot(tip.ex - ex, tip.ey - ey) < 18);
+      const near = tips.find(tip => Math.hypot(tip.ex - ex, tip.ey - ey) < 11);
       if (near) near.names.push(featureShort(item.key)); else tips.push({ ex, ey, item, names: [featureShort(item.key)] });
     }
     for (const { ex, ey, item, names } of tips) {
@@ -223,21 +228,26 @@ function drawMap() {
     }
   }
 
-  const order = { other: 0, shared: 1, alt: 2, selected: 3 };
-  const sorted = [...majors].sort((a, b) => order[role(a)] - order[role(b)] ||
+  const order = { other: 0, alt: 2, selected: 3 };
+  const rank = major => order[role(major)] + (linked(major) ? 1 : 0);
+  const sorted = [...majors].sort((a, b) => rank(a) - rank(b) ||
     Number(state.field && a.field === state.field) - Number(state.field && b.field === state.field));
   for (const major of sorted) {
     const [a, b] = pos(major);
     if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
     const r = role(major);
+    const isLinked = linked(major);
     const inField = state.field && major.field === state.field;
-    const faded = (focus && !focus.has(major.id)) || (state.field && !inField && r === 'other');
+    const faded = (focus && !focus.has(major.id)) || (state.field && !inField && r === 'other' && !isLinked);
     const low = major.institutions < LOW_COVERAGE;
     const color = r === 'other' && focus?.has(major.id) ? COLORS.brushed : COLORS[r];
-    const g = el(svg, 'g', { opacity: faded ? (r === 'other' ? 0.18 : 0.55) : 1 });
+    const g = el(svg, 'g', { opacity: faded ? (r === 'other' && !isLinked ? 0.18 : 0.55) : 1 });
     bindMajor(g, major);
-    if (inField) el(g, 'circle', { cx: x(a), cy: y(b), r: r === 'other' ? 7.5 : 10, fill: 'none', stroke: COLORS.ink, 'stroke-width': 1.5 });
-    el(g, 'circle', { cx: x(a), cy: y(b), r: r === 'other' ? 4.2 : 6.5, class: 'shape',
+    const base = r === 'other' ? 4.2 : 6.5;
+    // Two independent rings: aqua = linked to the chosen occupation, black = member of the focus field.
+    if (isLinked) el(g, 'circle', { cx: x(a), cy: y(b), r: base + 3.2, fill: 'none', stroke: COLORS.shared, 'stroke-width': 2.6 });
+    if (inField) el(g, 'circle', { cx: x(a), cy: y(b), r: base + (isLinked ? 6.4 : 3.3), fill: 'none', stroke: COLORS.ink, 'stroke-width': 1.4 });
+    el(g, 'circle', { cx: x(a), cy: y(b), r: base, class: 'shape',
       fill: low ? '#fff' : color, stroke: low ? (color === COLORS.other ? '#8a979c' : color) : '#fff', 'stroke-width': low ? 2 : 1 });
   }
 
@@ -276,6 +286,9 @@ function drawMap() {
     : state.mode === 'mds'
       ? `Classical MDS of a distance that mixes the ${state.features.length} features (${pct(1 - state.weight)}) and shared occupations (${pct(state.weight)}). Majors placed close together have similar profiles.`
       : 'Baseline: the two measures advisors ask about first, on their original scales.';
+  if (state.mapBrush && !state.mapBrush.rect) {
+    $('map-detail').textContent += ` Note: a brush drawn on another layout still selects ${state.mapBrush.ids.size} majors (no rectangle shown here); use “Clear brushes” to remove it.`;
+  }
 }
 
 // ---------- view 2: parallel coordinates ----------
@@ -289,7 +302,7 @@ const AXES = [
   { key: 'institutions', label: 'Institutions', format: v => Math.round(v), log: true },
   { key: 'share', label: 'Above threshold', format: pct }
 ];
-const PCP = { w: 640, h: 380, left: 34, right: 34, top: 40, bottom: 26 };
+const PCP = { w: 640, h: 380, left: 34, right: 34, top: 52, bottom: 26 };
 let pcpScales = {};
 function axisValue(major, key) { return key === 'share' ? aboveThreshold(major, state.threshold).share : major[key]; }
 function axisX(i) { return PCP.left + i * (PCP.w - PCP.left - PCP.right) / (AXES.length - 1); }
@@ -304,9 +317,11 @@ function drawParallel() {
     pcpScales[axis.key] = (axis.log ? logScale : linear)(domain, [h - bottom, top]);
   });
   const focus = focusSet();
-  const order = { other: 0, shared: 1, alt: 2, selected: 3 };
-  const sorted = [...majors].sort((a, b) => order[role(a)] - order[role(b)]);
+  const order = { other: 0, alt: 2, selected: 3 };
+  const rank = major => order[role(major)] + (linked(major) ? 1 : 0);
+  const sorted = [...majors].sort((a, b) => rank(a) - rank(b));
   const linesLayer = el(svg, 'g');
+  const quiet = Boolean(state.major || focus || state.occupation); // fade the background while something is highlighted
   for (const major of sorted) {
     let d = '', open = false;
     AXES.forEach((axis, i) => {
@@ -319,9 +334,12 @@ function drawParallel() {
     const g = el(linesLayer, 'g');
     bindMajor(g, major);
     const brushed = r === 'other' && focus && inFocus;
-    el(g, 'path', { d, fill: 'none', class: 'shape', stroke: brushed ? COLORS.brushed : COLORS[r],
-      'stroke-width': r === 'other' ? (brushed ? 1.4 : 1) : 2.6,
-      opacity: r !== 'other' ? (inFocus ? 1 : 0.35) : !inFocus ? 0.04 : fieldFade ? 0.08 : focus ? 0.8 : 0.32 });
+    const isLinked = linked(major);
+    // Aqua halo under the line = linked to the chosen occupation (independent of the role colour).
+    if (isLinked) el(g, 'path', { d, fill: 'none', stroke: COLORS.shared, 'stroke-width': r === 'other' ? 4 : 6.5, opacity: inFocus ? 0.85 : 0.3, 'stroke-linejoin': 'round' });
+    el(g, 'path', { d, fill: 'none', class: 'shape', stroke: brushed ? COLORS.brushed : r === 'other' && isLinked ? '#0b6e5a' : COLORS[r],
+      'stroke-width': r === 'other' ? (brushed || isLinked ? 1.4 : 1) : 2.6,
+      opacity: r !== 'other' || isLinked ? (inFocus ? 1 : 0.35) : !inFocus ? 0.04 : fieldFade ? 0.08 : focus ? 0.8 : quiet ? 0.18 : 0.32 });
     el(g, 'path', { d, fill: 'none', stroke: 'transparent', 'stroke-width': 6 });
   }
   AXES.forEach((axis, i) => {
@@ -333,8 +351,15 @@ function drawParallel() {
     el(svg, 'text', { x: sx, y: h - bottom + 13, 'text-anchor': 'middle', style: 'font-size:10px' }, axis.format(scale.domain[0]));
     const brush = (drag?.type === 'axis' && drag.key === axis.key) ? drag.range : state.axisBrush[axis.key];
     if (brush) {
-      const y0 = scale(brush[1]), y1 = scale(brush[0]);
+      // Draw the brush clamped to the axis, so its labels never collide with the axis end labels.
+      const [d0, d1] = [Math.min(...scale.domain), Math.max(...scale.domain)];
+      const lo = Math.max(brush[0], d0), hi = Math.min(brush[1], d1);
+      const y0 = scale(hi), y1 = scale(lo);
       el(svg, 'rect', { x: sx - 7, y: y0, width: 14, height: Math.max(2, y1 - y0), fill: '#257de02a', stroke: COLORS.alt, rx: 2, 'pointer-events': 'none' });
+      // Show the brushed range as numbers, so a filter can be set precisely.
+      const halo = 'font-size:10px;font-weight:600;fill:#1b4f91;paint-order:stroke;stroke:#fff;stroke-width:3px';
+      if (hi < d1) el(svg, 'text', { x: sx + 9, y: y0 + 9, style: halo, 'pointer-events': 'none' }, `≤ ${axis.format(hi)}`);
+      if (lo > d0) el(svg, 'text', { x: sx + 9, y: y1 - 2, style: halo, 'pointer-events': 'none' }, `≥ ${axis.format(lo)}`);
     }
     // Hit area for brushing, drawn above the lines.
     el(svg, 'rect', { x: sx - 9, y: top - 2, width: 18, height: h - bottom - top + 4, fill: 'transparent', style: 'cursor:ns-resize', 'data-role': 'axis', 'data-key': axis.key });
@@ -342,32 +367,36 @@ function drawParallel() {
 }
 
 // ---------- view 3: occupation exposure ----------
-const OCC = { w: 640, left: 214, right: 18, top: 8, hist: 46, row: 17 };
+const OCC = { w: 640, left: 214, right: 62, top: 22, hist: 44, maxRows: 15, row: 17 };
 let occScale = null;
 function drawOccupations() {
   const svg = $('occupations');
   svg.replaceChildren();
   const anchor = selected();
   const rows = anchor ? [...anchor.occupations].sort((a, b) => (b.exposure ?? -9) - (a.exposure ?? -9)) : [];
+  // Long lists get thinner rows instead of a scrollbar: the view never grows beyond ~15 standard rows.
+  const rowH = rows.length > OCC.maxRows ? Math.max(8, (OCC.maxRows * OCC.row) / rows.length) : OCC.row;
+  const fontPx = rowH >= 13 ? 11 : Math.max(7.5, rowH - 1);
+  const labelChars = Math.floor(200 / (fontPx * 0.55));
   const rowsTop = OCC.top + OCC.hist + 26;
-  const height = rowsTop + Math.max(rows.length, anchor ? 1 : 3) * OCC.row + 30;
+  const height = rowsTop + Math.max(rows.length * rowH, (anchor ? 1 : 3) * OCC.row) + 30;
   svg.setAttribute('viewBox', `0 0 ${OCC.w} ${height}`);
   const lo = Math.floor(Math.min(...allScores) * 2) / 2, hi = Math.ceil(Math.max(...allScores) * 2) / 2;
   const x = linear([lo, hi], [OCC.left, OCC.w - OCC.right]);
   occScale = x;
   const bottom = height - 24;
 
-  // Distribution of all distinct occupations (context for the selected major's occupations).
+  // Distribution of all distinct occupations (context). Bars are neutral: the orange line alone marks the threshold.
   const binWidth = 0.25, bins = new Map();
   for (const score of allScores) { const b = Math.floor(score / binWidth); bins.set(b, (bins.get(b) ?? 0) + 1); }
   const maxCount = Math.max(...bins.values());
-  el(svg, 'text', { x: OCC.left - 8, y: OCC.top + OCC.hist / 2 + 4, 'text-anchor': 'end' }, `All ${allScores.length} occupations`);
+  el(svg, 'text', { x: OCC.left - 8, y: OCC.top + OCC.hist / 2, 'text-anchor': 'end' }, `All ${allScores.length} occupations`);
+  el(svg, 'text', { x: OCC.left - 8, y: OCC.top + OCC.hist / 2 + 13, 'text-anchor': 'end', style: 'font-size:10px' }, `count per 0.25 bin (max ${maxCount})`);
   el(svg, 'rect', { x: OCC.left, y: OCC.top, width: OCC.w - OCC.left - OCC.right, height: OCC.hist, fill: 'transparent', 'data-role': 'threshold-area', style: 'cursor:ew-resize' });
   for (const [b, count] of bins) {
     const bh = count / maxCount * OCC.hist;
     const x0 = x(b * binWidth), x1 = x((b + 1) * binWidth);
-    el(svg, 'rect', { x: x0 + 1, y: OCC.top + OCC.hist - bh, width: Math.max(1, x1 - x0 - 2), height: bh, rx: 2,
-      fill: b * binWidth >= state.threshold ? '#9aa8ad' : '#d7dfe2', 'pointer-events': 'none' });
+    el(svg, 'rect', { x: x0 + 1, y: OCC.top + OCC.hist - bh, width: Math.max(1, x1 - x0 - 2), height: bh, rx: 2, fill: '#cfd8db', 'pointer-events': 'none' });
   }
   for (const t of niceTicks(lo, hi, 8)) {
     el(svg, 'line', { x1: x(t), x2: x(t), y1: rowsTop - 6, y2: bottom, class: 'gridline' });
@@ -375,57 +404,70 @@ function drawOccupations() {
   }
   el(svg, 'text', { x: OCC.left - 30, y: bottom + 14, 'text-anchor': 'end', class: 'title' }, 'AI exposure of occupation →');
 
+  let contributors = [];
   if (!anchor) {
     el(svg, 'text', { x: OCC.left, y: rowsTop + 18, style: 'font-size:12px' }, 'Select a major to list its linked occupations here.');
   } else {
-    el(svg, 'text', { x: OCC.left - 8, y: rowsTop - 8, 'text-anchor': 'end', class: 'title' }, truncate(anchor.name, 36));
-    // Major-level index = mean over linked occupations.
+    el(svg, 'text', { x: OCC.left - 8, y: rowsTop - 8, 'text-anchor': 'end', class: 'title' }, truncate(anchor.name, 34));
+    el(svg, 'text', { x: OCC.w - 2, y: rowsTop - 8, 'text-anchor': 'end', class: 'title' }, 'vs avg');
+    // Major-level index = mean over linked occupations (dotted orange line).
     if (Number.isFinite(anchor.exposure)) {
-      el(svg, 'line', { x1: x(anchor.exposure), x2: x(anchor.exposure), y1: rowsTop - 4, y2: rowsTop + rows.length * OCC.row, stroke: COLORS.selected, 'stroke-width': 1.5, 'stroke-dasharray': '2 2' });
-      el(svg, 'text', { x: x(anchor.exposure) + 4, y: rowsTop - 8, style: `font-size:10px;fill:${COLORS.ink}` }, `major index ${fix(anchor.exposure)}`);
+      const ax = x(anchor.exposure), nearRight = ax > OCC.w - OCC.right - 110;
+      el(svg, 'line', { x1: ax, x2: ax, y1: rowsTop - 4, y2: rowsTop + rows.length * rowH, stroke: COLORS.selected, 'stroke-width': 1.5, 'stroke-dasharray': '2 2' });
+      el(svg, 'text', { x: nearRight ? ax - 4 : ax + 4, y: rowsTop - 8, 'text-anchor': nearRight ? 'end' : 'start',
+        style: `font-size:10px;fill:${COLORS.ink};paint-order:stroke;stroke:#fff;stroke-width:3px` }, `major average ${fix(anchor.exposure)}`);
     }
     rows.forEach((occupation, i) => {
-      const cy = rowsTop + i * OCC.row + OCC.row / 2;
+      const cy = rowsTop + i * rowH + rowH / 2;
       const chosen = occupation.id === state.occupation;
       const above = occupation.exposure > state.threshold;
+      const delta = Number.isFinite(occupation.exposure) && Number.isFinite(anchor.exposure) ? occupation.exposure - anchor.exposure : null;
       const g = el(svg, 'g', { class: 'mark', tabindex: 0, role: 'button', 'aria-pressed': chosen, 'aria-label': `${occupation.name}, exposure ${fix(occupation.exposure)}` });
-      el(g, 'rect', { x: 0, y: cy - OCC.row / 2, width: OCC.w, height: OCC.row, fill: chosen ? '#00b89414' : 'transparent' });
-      el(g, 'text', { x: OCC.left - 8, y: cy + 4, 'text-anchor': 'end', style: chosen ? `fill:${COLORS.ink};font-weight:700` : '' }, truncate(occupation.name, 36));
+      el(g, 'rect', { x: 0, y: cy - rowH / 2, width: OCC.w, height: rowH, fill: chosen ? '#00b89414' : 'transparent' });
+      el(g, 'text', { x: OCC.left - 8, y: cy + fontPx * 0.35, 'text-anchor': 'end', style: `font-size:${fontPx}px;${chosen ? `fill:${COLORS.ink};font-weight:700` : ''}` }, truncate(occupation.name, labelChars));
       if (Number.isFinite(occupation.exposure)) {
         el(g, 'line', { x1: x(lo), x2: x(occupation.exposure), y1: cy, y2: cy, stroke: '#e6ebed', 'stroke-width': 1 });
-        el(g, 'circle', { cx: x(occupation.exposure), cy, r: chosen ? 6 : 4.5, class: 'shape',
-          fill: chosen ? COLORS.shared : above ? COLORS.dark : '#fff', stroke: chosen ? '#fff' : COLORS.dark, 'stroke-width': chosen ? 1 : 1.6 });
+        const r = Math.min(chosen ? 6 : 4.5, rowH / 2 - 0.5);
+        el(g, 'circle', { cx: x(occupation.exposure), cy, r, class: 'shape',
+          fill: chosen ? COLORS.shared : above ? COLORS.dark : '#fff', stroke: chosen ? '#fff' : COLORS.dark, 'stroke-width': chosen ? 1 : 1.5 });
+        el(g, 'text', { x: OCC.w - 2, y: cy + fontPx * 0.35, 'text-anchor': 'end', style: `font-size:${Math.min(fontPx, 10)}px` }, signed(delta));
       } else {
         el(g, 'text', { x: OCC.left + 4, y: cy + 4, style: 'font-style:italic' }, 'no score');
       }
-      const linked = occupationIndex.get(occupation.id)?.length ?? 0;
-      const tip = `<b>${occupation.name}</b>SOC ${occupation.id}<br>AI exposure ${fix(occupation.exposure)} · ${above ? 'above' : 'at or below'} threshold<br>Linked to ${linked} major${linked === 1 ? '' : 's'} · click to highlight them`;
+      const count = occupationIndex.get(occupation.id)?.length ?? 0;
+      const tip = `<b>${occupation.name}</b>SOC ${occupation.id}<br>AI exposure ${fix(occupation.exposure)} (${signed(delta ?? 0)} vs this major’s average) · ${above ? 'above' : 'at or below'} threshold<br>Linked to ${count} major${count === 1 ? '' : 's'} · click to highlight them`;
       g.addEventListener('pointerenter', event => showTip(event, tip));
       g.addEventListener('pointermove', event => showTip(event, tip));
       g.addEventListener('pointerleave', hideTip);
       g.addEventListener('click', () => selectOccupation(occupation.id));
       g.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectOccupation(occupation.id); } });
     });
+    contributors = rows.filter(o => Number.isFinite(o.exposure)).map(o => ({ o, d: o.exposure - anchor.exposure }));
   }
-  // Draggable threshold line.
+  // Threshold: drawn across the chart, but dragged only from the handle or the histogram, so it never blocks clicks.
   const tx = x(state.threshold);
-  el(svg, 'line', { x1: tx, x2: tx, y1: OCC.top - 2, y2: bottom, stroke: COLORS.selected, 'stroke-width': 2, 'pointer-events': 'none' });
-  el(svg, 'rect', { x: tx - 7, y: OCC.top - 2, width: 14, height: bottom - OCC.top + 2, fill: 'transparent', style: 'cursor:ew-resize', 'data-role': 'threshold' });
-  el(svg, 'circle', { cx: tx, cy: OCC.top + 2, r: 5, fill: COLORS.selected, stroke: '#fff', 'pointer-events': 'none' });
+  el(svg, 'line', { x1: tx, x2: tx, y1: OCC.top - 8, y2: bottom, stroke: COLORS.selected, 'stroke-width': 2, 'pointer-events': 'none' });
+  el(svg, 'circle', { cx: tx, cy: OCC.top - 10, r: 6, fill: COLORS.selected, stroke: '#fff', 'pointer-events': 'none' });
+  el(svg, 'rect', { x: tx - 10, y: 0, width: 20, height: OCC.top + 2, fill: 'transparent', style: 'cursor:ew-resize', 'data-role': 'threshold' });
 
   const detail = $('occupation-detail');
-  if (!anchor) detail.textContent = 'Select a major in any view. Drag the orange line (or the slider) to change the exposure threshold.';
+  if (!anchor) detail.textContent = 'Select a major in any view. Drag the orange handle (or click the histogram, or use the slider) to change the exposure threshold.';
   else {
     const r = aboveThreshold(anchor, state.threshold);
-    const linked = state.occupation ? (occupationIndex.get(state.occupation) ?? []) : [];
+    const sharing = state.occupation ? (occupationIndex.get(state.occupation) ?? []) : [];
+    const up = [...contributors].sort((a, b) => b.d - a.d).filter(c => c.d > 0).slice(0, 2);
+    const down = [...contributors].sort((a, b) => a.d - b.d).filter(c => c.d < 0).slice(0, 1);
+    const pull = up.length || down.length
+      ? ` Furthest above the average: ${up.map(c => `${truncate(c.o.name, 34)} (${signed(c.d)})`).join(', ') || 'none'}; furthest below: ${down.map(c => `${truncate(c.o.name, 34)} (${signed(c.d)})`).join(', ') || 'none'}.`
+      : '';
     detail.textContent = `${r.count} of ${r.total} linked occupations score above ${fix(state.threshold)} (${pct(r.share)}). ` +
-      (state.occupation ? `${linked.length} majors share “${truncate(anchor.occupations.find(o => o.id === state.occupation)?.name ?? '', 42)}” (aqua in views 1–2).`
-        : `Exposure ranges from ${fix(anchor.low)} to ${fix(anchor.high)}. Click an occupation to find other majors linked to it.`);
+      (state.occupation ? `${sharing.length} ${sharing.length === 1 ? 'major links' : 'majors link'} to “${truncate(anchor.occupations.find(o => o.id === state.occupation)?.name ?? '', 42)}” (aqua ring in view 1, aqua halo in view 2).`
+        : `Exposure ranges from ${fix(anchor.low)} to ${fix(anchor.high)}.${pull}`);
   }
 }
 
 // ---------- view 4: comparable majors ----------
-const ALT = { w: 640, top: 34, row: 30, nameW: 196 };
+const ALT = { w: 640, top: 34, row: 40, nameW: 196 };
 function drawAlternatives() {
   const svg = $('alternatives');
   svg.replaceChildren();
@@ -433,7 +475,7 @@ function drawAlternatives() {
   const rows = anchor ? [{ major: anchor, difference: 0, anchor: true }, ...neighbors] : [];
   const height = ALT.top + Math.max(rows.length, 1) * ALT.row + 10;
   svg.setAttribute('viewBox', `0 0 ${ALT.w} ${height}`);
-  const cols = { pay: [206, 340], diff: [362, 486], share: [506, 576], inst: 636 };
+  const cols = { pay: [206, 334], diff: [356, 486], diffBars: [384, 458], share: [506, 576], inst: 636 };
   el(svg, 'text', { x: 0, y: 14, class: 'title' }, 'Major');
   el(svg, 'text', { x: (cols.pay[0] + cols.pay[1]) / 2, y: 14, 'text-anchor': 'middle', class: 'title' }, '1-yr pay');
   el(svg, 'text', { x: (cols.diff[0] + cols.diff[1]) / 2, y: 14, 'text-anchor': 'middle', class: 'title' }, 'Exposure vs selected');
@@ -447,7 +489,7 @@ function drawAlternatives() {
   const pays = rows.map(r => r.major.salary).filter(Number.isFinite);
   const payScale = linear([Math.min(...pays) * 0.97, Math.max(...pays) * 1.03], cols.pay);
   const maxDiff = Math.max(0.25, ...rows.map(r => Math.abs(r.difference)));
-  const diffScale = linear([-maxDiff, maxDiff], cols.diff);
+  const diffScale = linear([-maxDiff, maxDiff], cols.diffBars); // inner range leaves room for the value labels
   const shareScale = linear([0, 1], cols.share);
   el(svg, 'text', { x: cols.diff[0], y: 27, style: 'font-size:10px' }, '← lower');
   el(svg, 'text', { x: cols.diff[1], y: 27, 'text-anchor': 'end', style: 'font-size:10px' }, 'higher →');
@@ -459,11 +501,17 @@ function drawAlternatives() {
     const g = el(svg, 'g', { tabindex: row.anchor ? null : 0, role: row.anchor ? null : 'button', 'aria-label': `${major.name}: select as new anchor` });
     bindMajor(g, major);
     el(g, 'rect', { x: 0, y: cy - ALT.row / 2 + 1, width: ALT.w, height: ALT.row - 2, rx: 4, fill: row.anchor ? '#f4723012' : i % 2 ? '#f7f9fa' : 'transparent' });
-    el(g, 'text', { x: 4, y: cy - 1, style: `fill:${COLORS.ink};font-weight:${row.anchor ? 700 : 500}` }, truncate(major.name, 33));
-    el(g, 'text', { x: 4, y: cy + 11, style: 'font-size:10px' }, row.anchor ? `selected · ${major.field}` : `${major.field} · match distance ${fix(row.distance)}`);
+    const isLinked = linked(major);
+    if (isLinked) el(g, 'circle', { cx: 8, cy: cy - 9, r: 4, fill: COLORS.shared });
+    el(g, 'text', { x: isLinked ? 16 : 4, y: cy - 5, style: `fill:${COLORS.ink};font-weight:${row.anchor ? 700 : 500}` }, truncate(major.name, isLinked ? 31 : 33));
+    el(g, 'text', { x: 4, y: cy + 7, style: 'font-size:10px' }, row.anchor ? `selected · ${major.field}` : `${major.field} · match distance ${fix(row.distance)}`);
+    const shared = row.anchor ? '' : ` · ${row.shared} shared`;
+    el(g, 'text', { x: 4, y: cy + 18, style: 'font-size:10px' }, `4-yr ${Number.isFinite(major.salary4) ? kusd(major.salary4) : 'n/a'} · ${major.breadth} occupation${major.breadth === 1 ? '' : 's'}${shared}`);
     if (Number.isFinite(major.salary)) {
-      el(g, 'circle', { cx: payScale(major.salary), cy, r: 5, fill: row.anchor ? COLORS.selected : COLORS.alt, stroke: '#fff', class: 'shape' });
-      el(g, 'text', { x: payScale(major.salary) + (payScale(major.salary) > (cols.pay[0] + cols.pay[1]) / 2 ? -8 : 8), y: cy - 6, 'text-anchor': payScale(major.salary) > (cols.pay[0] + cols.pay[1]) / 2 ? 'end' : 'start', style: 'font-size:10px' }, kusd(major.salary));
+      const px = payScale(major.salary), right = px > (cols.pay[0] + cols.pay[1]) / 2;
+      el(g, 'circle', { cx: px, cy, r: 5, fill: row.anchor ? COLORS.selected : COLORS.alt, stroke: '#fff', class: 'shape' });
+      el(g, 'text', { x: px + (right ? -8 : 8), y: cy - 7, 'text-anchor': right ? 'end' : 'start',
+        style: 'font-size:10px;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round' }, kusd(major.salary));
     }
     if (!row.anchor) {
       const x0 = diffScale(Math.min(0, row.difference)), x1 = diffScale(Math.max(0, row.difference));
@@ -508,12 +556,13 @@ function renderInsights() {
       result.ranked.slice(0, 3).forEach((item, i) => {
         if (i) add(' · ');
         add(item.major.name, item.major.id);
-        add(` (${featureShort(item.feature).toLowerCase()} ${signed(item.deviation)} SD vs field)`);
+        add(` (${featureShort(item.feature).toLowerCase()} ${signed(item.deviation)} SD from the field average)`);
       });
+      add('. SD units are measured across all majors.');
     }
   } else if (anchor && result && !result.tooSmall) {
     const item = result.ranked.find(entry => entry.major === anchor);
-    add(`${anchor.name} is #${item.rank} of ${result.members.length} most distinctive in ${anchor.field}; largest difference from the field average: ${featureLabel(item.feature).toLowerCase()} (${signed(item.deviation)} SD). `);
+    add(`${anchor.name} is #${item.rank} of ${result.members.length} most distinctive in ${anchor.field}; largest difference from the field average: ${featureLabel(item.feature).toLowerCase()} (${signed(item.deviation)} SD). SD units are measured across all 285 majors, because many fields have only 3–5 majors. `);
   } else {
     add('Click a point to select a major. Drag on empty space to brush a group. Choose a focus field to find its most distinctive majors.');
   }
@@ -526,7 +575,7 @@ function renderInsights() {
     const group = majors.filter(major => focus.has(major.id));
     const s = groupSummary(group, majors);
     brush.textContent = group.length
-      ? `${s.group.count} majors in the brushed group: median 1-yr pay ${usd.format(s.group.salary)} (all: ${usd.format(s.all.salary)}), median exposure ${fix(s.group.exposure)} (all: ${fix(s.all.exposure)}), median ${s.group.breadth} occupations. Main fields: ${s.fields.map(([f, n]) => `${f} (${n})`).join(', ')}.`
+      ? `${s.group.count} majors in the brushed group: median 1-yr pay ${usd.format(s.group.salary)} (all: ${usd.format(s.all.salary)}), median exposure ${fix(s.group.exposure)} (all: ${fix(s.all.exposure)}), median ${s.group.breadth} occupations, median coverage ${s.group.institutions} institutions (all: ${s.all.institutions}). Main fields: ${s.fields.map(([f, n]) => `${f} (${n})`).join(', ')}.`
       : 'No major satisfies all brushes.';
   }
   $('clear-brush').disabled = !focus;
@@ -623,6 +672,8 @@ function setupDrags() {
     if (state.threshold !== drag.last) { drag.last = state.threshold; render(); }
   });
   occ.addEventListener('pointerup', () => { if (drag?.type === 'threshold') drag = null; });
+  // An interrupted gesture (e.g. a touch cancelled by the system) must not leave a half-finished drag behind.
+  for (const node of [map, pcp, occ]) node.addEventListener('pointercancel', () => { if (drag) { drag = null; render(); } });
 }
 
 // ---------- controls ----------
@@ -646,19 +697,19 @@ function setupControls() {
   $('threshold').addEventListener('input', () => { state.threshold = Number($('threshold').value); render(); });
   $('clear-brush').addEventListener('click', () => { state.mapBrush = null; state.axisBrush = {}; render(); });
   $('reset').addEventListener('click', () => {
-    Object.assign(state, { major: '', occupation: '', field: '', mapBrush: null, axisBrush: {}, direction: 'any' });
-    document.querySelector('input[name=direction][value=any]').checked = true;
+    Object.assign(state, initialState());
+    syncControls();
     computeNeighbors(); render();
   });
 
   const list = $('feature-list');
   FEATURES.forEach(feature => {
     const label = document.createElement('label');
-    const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true, value: feature.key });
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: state.features.includes(feature.key), value: feature.key });
     box.addEventListener('change', () => {
       const chosen = [...list.querySelectorAll('input:checked')].map(input => input.value);
       if (chosen.length < 2) { box.checked = true; return; } // PCA needs at least two features
-      state.features = DEFAULT_FEATURES.filter(key => chosen.includes(key));
+      state.features = ALL_FEATURES.filter(key => chosen.includes(key));
       render();
     });
     label.append(box, feature.label);
@@ -677,6 +728,18 @@ function setupControls() {
     label.append(box, feature.label);
     match.append(label);
   });
+}
+
+// Puts every form control back in line with `state` (used by Reset all).
+function syncControls() {
+  $('mode').value = state.mode;
+  $('loadings').checked = state.showLoadings;
+  $('weight').value = state.weight;
+  $('weight-value').textContent = fix(state.weight);
+  $('coverage').value = String(state.coverage);
+  document.querySelector(`input[name=direction][value=${state.direction}]`).checked = true;
+  $('feature-list').querySelectorAll('input').forEach(box => { box.checked = state.features.includes(box.value); });
+  $('match-list').querySelectorAll('input').forEach(box => { box.checked = state.match.includes(box.value); });
 }
 
 async function load(name) {
@@ -708,4 +771,4 @@ try {
 }
 
 // Exposed for the automated browser test.
-window.majorShift = { state, selectMajor, selectOccupation, render, get neighbors() { return neighbors; }, median };
+window.majorShift = { state, initialState, selectMajor, selectOccupation, render, get neighbors() { return neighbors; }, get majors() { return majors; } };
